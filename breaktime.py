@@ -27,7 +27,7 @@ WARNING_SECONDS = 60
 BREAK_PRESETS = [1, 2, 3, 5, 10, 15]
 INTERVAL_PRESETS = [15, 20, 25, 30, 45, 60, 90, 120]
 
-SCRIPT = os.path.abspath(__file__)
+SCRIPT = os.path.realpath(__file__)  # follow symlinks such as ~/bin/breaktime
 ICON_PATH = os.path.join(os.path.dirname(SCRIPT), "breaktime.svg")
 CONFIG_PATH = os.environ.get("BREAKTIME_CONFIG") or os.path.join(
     GLib.get_user_config_dir(), "breaktime", "config.json"
@@ -36,9 +36,9 @@ AUTOSTART_PATH = os.path.join(GLib.get_user_config_dir(), "autostart", "breaktim
 LAUNCHER_PATH = os.path.join(GLib.get_user_data_dir(), "applications", "breaktime.desktop")
 
 DEFAULTS = {
-    "break_minutes": 5,
+    "break_minutes": 3,
     "interval_minutes": 30,
-    "postpone_minutes": 5,
+    "postpone_minutes": 3,
     "sound": True,
     "show_time_in_panel": True,
     "overlay": True,
@@ -595,7 +595,8 @@ class BreakTime(Gtk.Application):
         self._schedule(self.cfg["interval_minutes"] * 60)
 
     def postpone(self, minutes):
-        self._schedule(minutes * 60)
+        # The reminder comes back after the chosen minutes, then counts down.
+        self._schedule(minutes * 60 + self.warning_lead())
 
     def set_paused(self, paused):
         if paused == (self.paused_left is not None):
@@ -609,11 +610,16 @@ class BreakTime(Gtk.Application):
             self.paused_left = None
         self.update_ui()
 
+    def warning_lead(self):
+        """How long before the break the reminder appears. The reminder runs
+        during the last seconds of the interval, so with a 30 minute interval
+        the break itself starts at exactly 30:00."""
+        return min(WARNING_SECONDS, self.cfg["interval_minutes"] * 30)
+
     def start_warning(self):
         self.state = "warn"
-        self.deadline = time.monotonic() + WARNING_SECONDS
         self.window = WarningWindow(self)
-        self.window.update(WARNING_SECONDS)
+        self.window.update(self.deadline - time.monotonic())
         self.window.popup(self.warn_pos)
         self.play("message")
 
@@ -652,7 +658,7 @@ class BreakTime(Gtk.Application):
             return True
 
         left = self.deadline - now
-        if self.state == "work" and left <= 0:
+        if self.state == "work" and left <= self.warning_lead():
             self.start_warning()
         elif self.state == "warn":
             if left <= 0:

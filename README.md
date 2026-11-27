@@ -65,8 +65,8 @@ Launching BreakTime while it is already running opens the Settings window.
 | Setting | Default |
 | --- | --- |
 | Take a break every | 30 minutes |
-| Break length | 5 minutes |
-| Default postpone | 5 minutes |
+| Break length | 3 minutes |
+| Default postpone | 3 minutes |
 | Cover the whole screen during a break | on |
 | Overlay transparency | 30 % (0 = solid black) |
 | Play a sound | on |
