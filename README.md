@@ -14,6 +14,8 @@ not at the computer.
   break now, postpone it for any number of minutes, or skip it. If you do
   nothing, the break starts when the countdown ends. The popup can be dragged
   out of the way or hidden with ×; hiding it does not stop the countdown.
+  The window can be turned off in Settings; the tray icon still counts down
+  the last 60 seconds and the tray menu gains a "Postpone" item.
 - **Break screen** that covers the whole display with a see-through dark
   overlay and blocks mouse clicks and typing until the break is over (or you
   click "End break").
@@ -55,6 +57,7 @@ Launching BreakTime while it is already running opens the Settings window.
 | Item | Effect |
 | --- | --- |
 | Take a break now | Starts a break immediately |
+| Postpone for N min | Pushes the next break back by the default postpone time. Only shown when the reminder window is turned off |
 | Restart timer | Starts counting a full interval from now |
 | Pause reminders | Freezes the timer until unticked |
 | Break every / Break length | Quick presets in minutes |
@@ -67,6 +70,7 @@ Launching BreakTime while it is already running opens the Settings window.
 | Take a break every | 30 minutes |
 | Break length | 3 minutes |
 | Default postpone | 3 minutes |
+| Show a reminder window 60 seconds before a break | on |
 | Cover the whole screen during a break | on |
 | Overlay transparency | 30 % (0 = solid black) |
 | Play a sound | on |

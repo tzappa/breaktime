@@ -43,6 +43,7 @@ DEFAULTS = {
     "show_time_in_panel": True,
     "overlay": True,
     "overlay_transparency": 30,  # percent; 0 = solid black
+    "show_reminder": True,  # the 60-second window before a break
 }
 
 CSS = b"""
@@ -443,20 +444,22 @@ class SettingsWindow(Gtk.Window):
             scale.set_sensitive(enabled)
             scale_label.set_sensitive(enabled)
 
-        check_row(3, "Cover the whole screen during a break", cfg["overlay"], set_overlay)
-        grid.attach(scale_label, 0, 4, 1, 1)
-        grid.attach(scale, 1, 4, 2, 1)
-        check_row(5, "Play a sound", cfg["sound"], lambda v: app.set_option("sound", v))
-        check_row(6, "Show time left next to the tray icon", cfg["show_time_in_panel"],
+        check_row(3, f"Show a reminder window {WARNING_SECONDS} seconds before a break",
+                  cfg["show_reminder"], lambda v: app.set_option("show_reminder", v))
+        check_row(4, "Cover the whole screen during a break", cfg["overlay"], set_overlay)
+        grid.attach(scale_label, 0, 5, 1, 1)
+        grid.attach(scale, 1, 5, 2, 1)
+        check_row(6, "Play a sound", cfg["sound"], lambda v: app.set_option("sound", v))
+        check_row(7, "Show time left next to the tray icon", cfg["show_time_in_panel"],
                   lambda v: app.set_option("show_time_in_panel", v))
-        check_row(7, "Start automatically on login", os.path.exists(AUTOSTART_PATH),
+        check_row(8, "Start automatically on login", os.path.exists(AUTOSTART_PATH),
                   self.set_autostart)
         note = Gtk.Label(xalign=0, wrap=True, max_width_chars=44)
         note.set_markup(
             "<small>The timer resets when you have been away from the computer "
             "for more than twice the break length.</small>"
         )
-        grid.attach(note, 0, 8, 3, 1)
+        grid.attach(note, 0, 9, 3, 1)
 
     @staticmethod
     def set_autostart(enabled):
@@ -532,6 +535,9 @@ class BreakTime(Gtk.Application):
         self.status_item.set_sensitive(False)
         menu.append(Gtk.SeparatorMenuItem())
         item("Take a break now", self.start_break)
+        if not self.cfg["show_reminder"]:
+            item(f"Postpone for {fmt_minutes(self.cfg['postpone_minutes'])}",
+                 self.postpone_from_menu)
         item("Restart timer", self.restart_timer)
         self.pause_item = Gtk.CheckMenuItem(label="Pause reminders")
         self.pause_item.set_active(self.paused_left is not None)
@@ -569,7 +575,11 @@ class BreakTime(Gtk.Application):
         self.cfg.save()
         if key == "interval_minutes" and self.state == "work":
             self.restart_timer()
-        if rebuild and not self.settings:
+        if key == "show_reminder":
+            if not value and self.state == "warn":
+                self._close_window()
+            self.build_menu()  # adds or removes the Postpone item right away
+        elif rebuild and not self.settings:
             self.build_menu()
         self.update_ui()
 
@@ -598,6 +608,16 @@ class BreakTime(Gtk.Application):
         # The reminder comes back after the chosen minutes, then counts down.
         self._schedule(minutes * 60 + self.warning_lead())
 
+    def postpone_from_menu(self):
+        """Push the upcoming break back by the default postpone time."""
+        extra = self.cfg["postpone_minutes"] * 60
+        if self.state == "break":
+            self._schedule(extra)
+        elif self.paused_left is not None:
+            self._schedule(self.paused_left + extra)
+        else:
+            self._schedule(max(0, self.deadline - time.monotonic()) + extra)
+
     def set_paused(self, paused):
         if paused == (self.paused_left is not None):
             return
@@ -618,9 +638,10 @@ class BreakTime(Gtk.Application):
 
     def start_warning(self):
         self.state = "warn"
-        self.window = WarningWindow(self)
-        self.window.update(self.deadline - time.monotonic())
-        self.window.popup(self.warn_pos)
+        if self.cfg["show_reminder"]:
+            self.window = WarningWindow(self)
+            self.window.update(self.deadline - time.monotonic())
+            self.window.popup(self.warn_pos)
         self.play("message")
 
     def start_break(self):
@@ -663,7 +684,7 @@ class BreakTime(Gtk.Application):
         elif self.state == "warn":
             if left <= 0:
                 self.start_break()
-            else:
+            elif self.window:
                 self.window.update(left)
         elif self.state == "break":
             if left <= 0:
