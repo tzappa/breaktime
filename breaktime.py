@@ -477,6 +477,7 @@ class BreakTime(Gtk.Application):
         self.state = "work"  # work | warn | break
         self.paused_left = None  # seconds left on the clock while paused
         self.away = False
+        self.break_ended = None  # set after a break until the user is back
         self.deadline = 0
         self.window = None  # warning or break window
         self.warn_pos = None  # where the user last dragged the reminder
@@ -596,6 +597,7 @@ class BreakTime(Gtk.Application):
     def _schedule(self, seconds):
         self._close_window()
         self.state = "work"
+        self.break_ended = None
         if self.paused_left is not None:
             self.paused_left = seconds
         self.deadline = time.monotonic() + seconds
@@ -661,6 +663,10 @@ class BreakTime(Gtk.Application):
         if not early:
             self.play("complete")
         self.restart_timer()
+        if not early:
+            # Nobody may be at the desk yet: hold the clock until the first
+            # key press or mouse movement. (Ending early is itself a click.)
+            self.break_ended = time.monotonic()
 
     def tick(self):
         wall = time.time()
@@ -668,6 +674,15 @@ class BreakTime(Gtk.Application):
         if self.paused_left is not None:
             return True
         now = time.monotonic()
+        if self.break_ended is not None:
+            idle = self.idle.seconds()
+            if idle < now - self.break_ended - 0.5:
+                # There was input after the break ended: count from that moment.
+                self._schedule(self.cfg["interval_minutes"] * 60 - idle)
+            else:
+                self.deadline = now + self.cfg["interval_minutes"] * 60
+                self.update_ui()
+                return True
         away_after = 2 * self.cfg["break_minutes"] * 60
         # A big jump in wall-clock time means the computer was suspended.
         suspended = gap > away_after
@@ -705,6 +720,8 @@ class BreakTime(Gtk.Application):
             text, label, icon = "Paused", "", "media-playback-pause-symbolic"
         elif self.away:
             text, label = "You are away — timer reset", ""
+        elif self.break_ended is not None:
+            text, label = "Break over — timer starts when you are back", ""
         elif self.state == "warn":
             text, label = f"Break starts in {int(math.ceil(left))} s", fmt_clock(left)
         elif self.state == "break":

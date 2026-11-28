@@ -22,6 +22,9 @@ not at the computer.
 - **Away detection**: if there is no keyboard or mouse activity for more than
   twice the break length, or the computer was suspended that long, the timer
   resets and starts counting again when you are back.
+- **Longer breaks are fine**: when a break ends, the next interval does not
+  start until your first key press or mouse movement, so staying away longer
+  does not eat into your working time.
 
 ## Requirements
 
